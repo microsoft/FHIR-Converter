@@ -28,6 +28,7 @@ namespace Microsoft.Health.Fhir.Liquid.Converter.Utilities
         private const string LiquidTemplateFileExtension = ".liquid";
         private const string JsonSchemaTemplateFileExtension = ".schema.json";
         private const string MetaJsonSchemaFileName = "meta-schema.json";
+        private static readonly HashSet<string> LiteralValueKeywords = new HashSet<string>(StringComparer.Ordinal) { "enum", "const", "default", "examples" };
         private static readonly JsonSchema MetaJsonSchema;
 
         // Register "evaluate" tag in before Template.Parse
@@ -157,9 +158,10 @@ namespace Microsoft.Health.Fhir.Liquid.Converter.Utilities
 
             // Validate input Json schema
             ICollection<ValidationError> errors;
+            JObject schemaObject;
             try
             {
-                var schemaObject = JObject.Parse(content);
+                schemaObject = JObject.Parse(content);
                 errors = MetaJsonSchema.Validate(content);
             }
             catch (Exception ex)
@@ -171,6 +173,9 @@ namespace Microsoft.Health.Fhir.Liquid.Converter.Utilities
             {
                 throw new TemplateLoadException(FhirConverterErrorCode.InvalidJsonSchema, string.Format(Resources.InvalidJsonSchemaContent, string.Join(";", errors)));
             }
+
+            // Must run before NJsonSchema parses the document, because parsing follows external references.
+            RejectNonLocalReferences(schemaObject);
 
             JsonSchema schema;
             try
@@ -185,6 +190,47 @@ namespace Microsoft.Health.Fhir.Liquid.Converter.Utilities
             var template = Template.Parse(string.Empty);
             template.Root = new JSchemaDocument(schema);
             return template;
+        }
+
+        /// <summary>
+        /// Rejects any "$ref" that is not a same-document fragment ("#..."), so NJsonSchema never fetches another document.
+        /// Values of literal keywords (enum, const, default, examples) are data, not schema keywords, so they are not inspected.
+        /// </summary>
+        private static void RejectNonLocalReferences(JToken token)
+        {
+            if (token is JArray array)
+            {
+                foreach (var item in array)
+                {
+                    RejectNonLocalReferences(item);
+                }
+
+                return;
+            }
+
+            if (!(token is JObject schemaObject))
+            {
+                return;
+            }
+
+            foreach (var property in schemaObject.Properties())
+            {
+                if (LiteralValueKeywords.Contains(property.Name))
+                {
+                    continue;
+                }
+
+                if (property.Name == "$ref")
+                {
+                    var target = property.Value.Type == JTokenType.String ? property.Value.Value<string>() : null;
+                    if (target == null || !target.StartsWith("#", StringComparison.Ordinal))
+                    {
+                        throw new TemplateLoadException(FhirConverterErrorCode.InvalidJsonSchema, string.Format(Resources.InvalidJsonSchemaContent, $"External $ref '{target}' is not allowed."));
+                    }
+                }
+
+                RejectNonLocalReferences(property.Value);
+            }
         }
 
         public static bool IsCodeMappingTemplate(string templateKey)

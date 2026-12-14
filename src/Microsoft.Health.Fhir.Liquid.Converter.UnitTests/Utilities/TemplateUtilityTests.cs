@@ -142,6 +142,45 @@ namespace Microsoft.Health.Fhir.Liquid.Converter.UnitTests.Utilities
         }
 
         [Fact]
+        public void GivenJsonSchemaWithNonLocalReference_WhenParseTemplates_ExceptionsShouldBeThrown()
+        {
+            var externalUrl = @"{""type"": ""object"", ""properties"": {""a"": {""$ref"": ""https://canary.example.com/x.json""}}}";
+            var nestedHttp = @"{""type"": ""object"", ""properties"": {""a"": {""items"": {""$ref"": ""http://canary.example.com/x.json""}}}}";
+            var relativeFile = @"{""type"": ""object"", ""properties"": {""a"": {""$ref"": ""other.json#/definitions/x""}}}";
+            var missingLocal = @"{""type"": ""object"", ""properties"": {""a"": {""$ref"": ""#/definitions/missing""}}}";
+
+            foreach (var schema in new[] { externalUrl, nestedHttp, relativeFile })
+            {
+                var templates = new Dictionary<string, string> { { "Schemas/Probe.schema.json", schema } };
+                var exception = Assert.Throws<TemplateLoadException>(() => TemplateUtility.ParseTemplates(templates));
+                Assert.Equal(FhirConverterErrorCode.InvalidJsonSchema, exception.FhirConverterErrorCode);
+
+                // Assert on the guard's message so an unreachable host cannot satisfy this test by accident.
+                Assert.Contains("not allowed", exception.Message);
+            }
+
+            // Local references still parse, and a missing local target fails without touching the network
+            var localTemplates = new Dictionary<string, string>
+            {
+                { "Schemas/Local.schema.json", @"{""type"": ""object"", ""properties"": {""a"": {""$ref"": ""#/definitions/x""}}, ""definitions"": {""x"": {""type"": ""string""}}}" },
+            };
+            Assert.Single(TemplateUtility.ParseTemplates(localTemplates));
+
+            var missingTemplates = new Dictionary<string, string> { { "Schemas/Missing.schema.json", missingLocal } };
+            Assert.Throws<TemplateLoadException>(() => TemplateUtility.ParseTemplates(missingTemplates));
+        }
+
+        [Fact]
+        public void GivenJsonSchemaWithIdOrRefInLiteralValues_WhenParseTemplates_SchemaShouldParse()
+        {
+            // enum, const, default and examples hold data, so "id" and "$ref" keys inside them are not schema keywords
+            var literalValues = @"{""type"": ""object"", ""properties"": {""a"": {""enum"": [{""id"": ""abc""}, {""$ref"": ""https://example.com/x.json""}], ""default"": {""$ref"": ""https://example.com/x.json""}}, ""b"": {""const"": {""id"": ""abc""}, ""examples"": [{""$id"": ""https://example.com/y.json""}]}}}";
+            var templates = new Dictionary<string, string> { { "Schemas/Literal.schema.json", literalValues } };
+
+            Assert.Single(TemplateUtility.ParseTemplates(templates));
+        }
+
+        [Fact]
         public void GivenNestedTemplates_WhenParseTemplates_CorrectResultShouldBeReturned()
         {
             var templates = new Dictionary<string, string>
