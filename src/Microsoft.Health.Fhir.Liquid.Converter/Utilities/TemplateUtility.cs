@@ -29,6 +29,7 @@ namespace Microsoft.Health.Fhir.Liquid.Converter.Utilities
         private const string JsonSchemaTemplateFileExtension = ".schema.json";
         private const string MetaJsonSchemaFileName = "meta-schema.json";
         private static readonly HashSet<string> LiteralValueKeywords = new HashSet<string>(StringComparer.Ordinal) { "enum", "const", "default", "examples" };
+        private static readonly HashSet<string> SchemaMapKeywords = new HashSet<string>(StringComparer.Ordinal) { "properties", "definitions", "$defs", "patternProperties", "dependentSchemas" };
         private static readonly JsonSchema MetaJsonSchema;
 
         // Register "evaluate" tag in before Template.Parse
@@ -196,7 +197,7 @@ namespace Microsoft.Health.Fhir.Liquid.Converter.Utilities
         /// Rejects any "$ref" that is not a same-document fragment ("#..."), so NJsonSchema never fetches another document.
         /// Values of literal keywords (enum, const, default, examples) are data, not schema keywords, so they are not inspected.
         /// </summary>
-        private static void RejectNonLocalReferences(JToken token)
+        private static void RejectNonLocalReferences(JToken token, bool inSchemaMap = false)
         {
             if (token is JArray array)
             {
@@ -215,6 +216,13 @@ namespace Microsoft.Health.Fhir.Liquid.Converter.Utilities
 
             foreach (var property in schemaObject.Properties())
             {
+                // Keys of a schema map (e.g. "properties") are user-chosen names, so they are never keywords.
+                if (inSchemaMap)
+                {
+                    RejectNonLocalReferences(property.Value);
+                    continue;
+                }
+
                 if (LiteralValueKeywords.Contains(property.Name))
                 {
                     continue;
@@ -229,7 +237,7 @@ namespace Microsoft.Health.Fhir.Liquid.Converter.Utilities
                     }
                 }
 
-                RejectNonLocalReferences(property.Value);
+                RejectNonLocalReferences(property.Value, SchemaMapKeywords.Contains(property.Name));
             }
         }
 

@@ -181,6 +181,18 @@ namespace Microsoft.Health.Fhir.Liquid.Converter.UnitTests.Utilities
         }
 
         [Fact]
+        public void GivenExternalReferenceUnderPropertyNamedLikeLiteralKeyword_WhenParseTemplates_ExceptionShouldBeThrown()
+        {
+            // "default" is a property name inside a schema map, so its value is a schema and the $ref must be checked
+            var schema = @"{""type"": ""object"", ""properties"": {""default"": {""$ref"": ""https://canary.example.com/x.json""}}}";
+            var templates = new Dictionary<string, string> { { "Schemas/PropertyNamedDefault.schema.json", schema } };
+
+            var exception = Assert.Throws<TemplateLoadException>(() => TemplateUtility.ParseTemplates(templates));
+            Assert.Equal(FhirConverterErrorCode.InvalidJsonSchema, exception.FhirConverterErrorCode);
+            Assert.Contains("not allowed", exception.Message);
+        }
+
+        [Fact]
         public void GivenNestedTemplates_WhenParseTemplates_CorrectResultShouldBeReturned()
         {
             var templates = new Dictionary<string, string>
