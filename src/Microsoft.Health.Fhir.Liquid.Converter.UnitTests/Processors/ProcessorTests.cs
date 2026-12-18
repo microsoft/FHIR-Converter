@@ -397,6 +397,21 @@ namespace Microsoft.Health.Fhir.Liquid.Converter.UnitTests.Processors
         }
 
         [Fact]
+        public void GivenJsonTemplateWithValidateBlock_WhenConvertWithFhirToHl7v2Processor_JsonSchemaTemplateLoadedEventShouldBeLogged()
+        {
+            var logger = Substitute.For<ILogger<FhirToHl7v2Processor>>();
+            var processor = new FhirToHl7v2Processor(_processorSettings, logger);
+            var templateProvider = new TemplateProvider(Path.Join(TestConstants.TestTemplateDirectory, "ValidValidateTemplates"), DataType.Json);
+
+            processor.Convert(JObject.Parse("{\"id\": \"0\",\"valueReference\" : \"testReference\",\"resourceType\" : \"Patient\",\"name\":{\"valueString\" : \"valueString\"}}"), "Hl7v2ValidateTemplate", templateProvider);
+
+            // Log<TState> is generic, so NSubstitute cannot match the internal state type directly; inspect the received calls instead.
+            Assert.Contains(
+                logger.ReceivedCalls().Where(c => c.GetMethodInfo().Name == nameof(ILogger.Log)),
+                c => c.GetArguments()[2].ToString().StartsWith(FhirConverterMetrics.JsonSchemaTemplateLoaded, StringComparison.Ordinal));
+        }
+
+        [Fact]
         public void GivenJObjectInput_WhenConvertWithJsonToHl7v2ProcessorWithInvalidTemplate_CorrectExceptionShouldBeThrown()
         {
             var processor = new FhirToHl7v2Processor(_processorSettings, FhirConverterLogging.CreateLogger<FhirToHl7v2Processor>());

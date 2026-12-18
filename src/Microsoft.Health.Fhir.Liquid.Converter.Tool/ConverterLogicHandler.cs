@@ -109,7 +109,7 @@ namespace Microsoft.Health.Fhir.Liquid.Converter.Tool
 
         private static ITemplateProvider CreateTemplateProvider(DataType dataType, string templateDirectory)
         {
-            return new TemplateProvider(templateDirectory, dataType);
+            return new TemplateProvider(templateDirectory, dataType, ConsoleLoggerFactory.CreateLogger<TemplateProvider>());
         }
 
         private static TraceInfo CreateTraceInfo(DataType dataType, bool isTraceInfo)

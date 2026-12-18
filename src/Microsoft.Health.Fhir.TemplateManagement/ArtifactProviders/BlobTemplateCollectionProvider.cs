@@ -16,6 +16,8 @@ using Azure.Storage.Blobs.Models;
 using DotLiquid;
 using EnsureThat;
 using Microsoft.Extensions.Caching.Memory;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Health.Fhir.Liquid.Converter.Utilities;
 using Microsoft.Health.Fhir.TemplateManagement.Configurations;
 using Microsoft.Health.Fhir.TemplateManagement.Exceptions;
@@ -33,6 +35,8 @@ namespace Microsoft.Health.Fhir.TemplateManagement.ArtifactProviders
 
         private readonly TemplateCollectionConfiguration _templateCollectionConfiguration;
 
+        private readonly ILogger _logger;
+
         private readonly string _blobTemplateCacheKey = "cached-blob-templates";
 
         private readonly int _segmentSize = 100;
@@ -44,10 +48,16 @@ namespace Microsoft.Health.Fhir.TemplateManagement.ArtifactProviders
         private readonly int _maxTemplateCollectionSizeInBytes;
 
         public BlobTemplateCollectionProvider(BlobContainerClient blobContainerClient, IMemoryCache templateCache, TemplateCollectionConfiguration templateConfiguration)
+            : this(blobContainerClient, templateCache, templateConfiguration, NullLogger.Instance)
+        {
+        }
+
+        public BlobTemplateCollectionProvider(BlobContainerClient blobContainerClient, IMemoryCache templateCache, TemplateCollectionConfiguration templateConfiguration, ILogger logger)
         {
             _blobContainerClient = EnsureArg.IsNotNull(blobContainerClient, nameof(blobContainerClient));
             _templateCache = EnsureArg.IsNotNull(templateCache, nameof(templateCache));
             _templateCollectionConfiguration = EnsureArg.IsNotNull(templateConfiguration, nameof(templateConfiguration));
+            _logger = EnsureArg.IsNotNull(logger, nameof(logger));
             _downloadRetryPolicy = Policy
                     .Handle<Exception>()
                     .WaitAndRetryAsync(3, retryAttempt => TimeSpan.FromMilliseconds(10));
@@ -91,7 +101,7 @@ namespace Microsoft.Health.Fhir.TemplateManagement.ArtifactProviders
 
             await Task.WhenAll(downloadTasks);
 
-            var parsedtemplates = TemplateUtility.ParseTemplates(templates);
+            var parsedtemplates = TemplateUtility.ParseTemplates(templates, _logger);
 
             var templateCollection = new List<Dictionary<string, Template>>();
 

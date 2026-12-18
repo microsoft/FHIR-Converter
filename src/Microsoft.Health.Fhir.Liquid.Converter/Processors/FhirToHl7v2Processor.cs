@@ -232,7 +232,11 @@ namespace Microsoft.Health.Fhir.Liquid.Converter.Processors
             var context = new JSchemaContext(
                 environments: new List<Hash> { Hash.FromDictionary(data) },
                 outerScope: new Hash(),
-                registers: Hash.FromDictionary(new Dictionary<string, object> { { "file_system", templateProvider.GetTemplateFileSystem() } }),
+                registers: Hash.FromDictionary(new Dictionary<string, object>
+                {
+                    { "file_system", templateProvider.GetTemplateFileSystem() },
+                    { "logger", Logger },
+                }),
                 errorsOutputMode: ErrorsOutputMode.Rethrow,
                 maxIterations: Settings.MaxIterations,
                 formatProvider: CultureInfo.InvariantCulture,

@@ -8,6 +8,8 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using DotLiquid;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Health.Fhir.Liquid.Converter.Exceptions;
 using Microsoft.Health.Fhir.Liquid.Converter.Models;
 using Microsoft.Health.Fhir.Liquid.Converter.Utilities;
@@ -18,9 +20,16 @@ namespace Microsoft.Health.Fhir.Liquid.Converter.DotLiquids
     {
         private readonly string _templateDirectory;
 
+        private readonly ILogger _logger;
+
         private Dictionary<string, Template> _templateCache;
 
         public TemplateLocalFileSystem(string templateDirectory, DataType dataType)
+            : this(templateDirectory, dataType, NullLogger.Instance)
+        {
+        }
+
+        public TemplateLocalFileSystem(string templateDirectory, DataType dataType, ILogger logger)
         {
             if (!Directory.Exists(templateDirectory))
             {
@@ -28,6 +37,7 @@ namespace Microsoft.Health.Fhir.Liquid.Converter.DotLiquids
             }
 
             _templateDirectory = templateDirectory;
+            _logger = logger ?? NullLogger.Instance;
             _templateCache = new Dictionary<string, Template>();
         }
 
@@ -63,7 +73,7 @@ namespace Microsoft.Health.Fhir.Liquid.Converter.DotLiquids
             // If not cached, search local file system
             var templateContent = ReadTemplateFile(templateKey);
 
-            Template template = TemplateUtility.ParseTemplate(templateKey, templateContent);
+            Template template = TemplateUtility.ParseTemplate(templateKey, templateContent, _logger);
             _templateCache[templateKey] = template;
 
             return template;

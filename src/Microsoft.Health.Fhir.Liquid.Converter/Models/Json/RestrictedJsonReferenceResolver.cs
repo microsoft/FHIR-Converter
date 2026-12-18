@@ -28,7 +28,12 @@ namespace Microsoft.Health.Fhir.Liquid.Converter.Models.Json
     {
         private readonly ILogger _logger;
 
-        public RestrictedJsonReferenceResolver(JsonSchemaAppender schemaAppender, ILogger logger = null)
+        public RestrictedJsonReferenceResolver(JsonSchemaAppender schemaAppender)
+            : this(schemaAppender, NullLogger.Instance)
+        {
+        }
+
+        public RestrictedJsonReferenceResolver(JsonSchemaAppender schemaAppender, ILogger logger)
             : base(schemaAppender)
         {
             _logger = logger ?? NullLogger.Instance;

@@ -7,6 +7,8 @@ using System.Net.Http.Headers;
 using System.Runtime.Caching;
 using EnsureThat;
 using Microsoft.Extensions.Caching.Memory;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 using Microsoft.Health.Fhir.TemplateManagement.ArtifactProviders;
 using Microsoft.Health.Fhir.TemplateManagement.Client;
@@ -22,13 +24,22 @@ namespace Microsoft.Health.Fhir.TemplateManagement
 
         private readonly TemplateCollectionConfiguration _configuration;
 
+        private readonly ILogger _logger;
+
         public TemplateCollectionProviderFactory(IMemoryCache cache, IOptions<TemplateCollectionConfiguration> configuration)
+            : this(cache, configuration, NullLogger<TemplateCollectionProviderFactory>.Instance)
+        {
+        }
+
+        public TemplateCollectionProviderFactory(IMemoryCache cache, IOptions<TemplateCollectionConfiguration> configuration, ILogger<TemplateCollectionProviderFactory> logger)
         {
             EnsureArg.IsNotNull(cache, nameof(cache));
             EnsureArg.IsNotNull(configuration, nameof(configuration));
+            EnsureArg.IsNotNull(logger, nameof(logger));
 
             _templateCache = cache;
             _configuration = configuration.Value;
+            _logger = logger;
 
             InitDefaultTemplates();
         }
@@ -54,7 +65,7 @@ namespace Microsoft.Health.Fhir.TemplateManagement
 
             ImageInfo imageInfo = ImageInfo.CreateFromImageReference(imageReference);
             var client = new AcrClient(imageInfo.Registry, token);
-            return new TemplateCollectionProvider(imageInfo, client, _templateCache, _configuration);
+            return new TemplateCollectionProvider(imageInfo, client, _templateCache, _configuration, _logger);
         }
 
         private void InitDefaultTemplates()
@@ -66,7 +77,7 @@ namespace Microsoft.Health.Fhir.TemplateManagement
             };
             foreach (var templateInfo in DefaultTemplateInfo.DefaultTemplateMap)
             {
-                TemplateLayer templateLayer = TemplateLayer.ReadFromEmbeddedResource(templateInfo.Value.TemplatePath);
+                TemplateLayer templateLayer = TemplateLayer.ReadFromEmbeddedResource(templateInfo.Value.TemplatePath, _logger);
                 memoryOption.SetSize(templateLayer.Size);
                 _templateCache.Set(templateInfo.Value.ImageReference, templateLayer, memoryOption);
                 _templateCache.Set(templateLayer.Digest, templateLayer, memoryOption);
@@ -75,7 +86,7 @@ namespace Microsoft.Health.Fhir.TemplateManagement
 
         public void InitDefaultTemplates(DefaultTemplateInfo templateInfo)
         {
-            TemplateLayer defaultTemplateLayer = TemplateLayer.ReadFromFile(templateInfo.TemplatePath);
+            TemplateLayer defaultTemplateLayer = TemplateLayer.ReadFromFile(templateInfo.TemplatePath, _logger);
             var memoryOption = new MemoryCacheEntryOptions()
             {
                 AbsoluteExpiration = ObjectCache.InfiniteAbsoluteExpiration,

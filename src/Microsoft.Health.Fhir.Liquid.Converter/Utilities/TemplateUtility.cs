@@ -48,7 +48,12 @@ namespace Microsoft.Health.Fhir.Liquid.Converter.Utilities
         /// </summary>
         /// <param name="templates">A dictionary, key is the name, value is the template content in string format</param>
         /// <returns>A dictionary, key is the name, value is Template</returns>
-        public static Dictionary<string, Template> ParseTemplates(IDictionary<string, string> templates, ILogger logger = null)
+        public static Dictionary<string, Template> ParseTemplates(IDictionary<string, string> templates)
+        {
+            return ParseTemplates(templates, NullLogger.Instance);
+        }
+
+        public static Dictionary<string, Template> ParseTemplates(IDictionary<string, string> templates, ILogger logger)
         {
             var parsedTemplates = new Dictionary<string, Template>();
             foreach (var entry in templates)
@@ -92,7 +97,12 @@ namespace Microsoft.Health.Fhir.Liquid.Converter.Utilities
             }
         }
 
-        public static Template ParseTemplate(string templateKey, string content, ILogger logger = null)
+        public static Template ParseTemplate(string templateKey, string content)
+        {
+            return ParseTemplate(templateKey, content, NullLogger.Instance);
+        }
+
+        public static Template ParseTemplate(string templateKey, string content, ILogger logger)
         {
             if (IsCodeMappingTemplate(templateKey))
             {
@@ -150,7 +160,12 @@ namespace Microsoft.Health.Fhir.Liquid.Converter.Utilities
             }
         }
 
-        public static Template ParseJsonSchemaTemplate(string content, ILogger logger = null)
+        public static Template ParseJsonSchemaTemplate(string content)
+        {
+            return ParseJsonSchemaTemplate(content, NullLogger.Instance);
+        }
+
+        public static Template ParseJsonSchemaTemplate(string content, ILogger logger)
         {
             if (string.IsNullOrWhiteSpace(content))
             {
