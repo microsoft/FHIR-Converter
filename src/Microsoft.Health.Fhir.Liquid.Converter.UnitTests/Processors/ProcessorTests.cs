@@ -4,6 +4,7 @@
 // -------------------------------------------------------------------------------------------------
 
 using System;
+using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.IO;
 using System.Text.RegularExpressions;
@@ -12,6 +13,7 @@ using DotLiquid;
 using Microsoft.Health.Fhir.Liquid.Converter.Exceptions;
 using Microsoft.Health.Fhir.Liquid.Converter.Models;
 using Microsoft.Health.Fhir.Liquid.Converter.Processors;
+using Microsoft.Health.Fhir.Liquid.Converter.UnitTests.Utilities;
 using Newtonsoft.Json;
 using Newtonsoft.Json.Linq;
 using Xunit;
@@ -233,6 +235,18 @@ namespace Microsoft.Health.Fhir.Liquid.Converter.UnitTests.Processors
         {
             var result = processor.Convert(data, "TemplateName", templateProvider);
             Assert.True(result.Length > 0);
+        }
+
+        [Fact]
+        public void GivenJsonTemplateWithValidateBlock_WhenConvert_JsonSchemaTemplateLoadedEventShouldBeLogged()
+        {
+            var loggerMessages = new ConcurrentQueue<string>();
+            var processor = new JsonProcessor(_processorSettings, new RecordingLogger<JsonProcessor>(loggerMessages));
+            var templateProvider = new TemplateProvider(Path.Join(TestConstants.TestTemplateDirectory, "ValidValidateTemplates"), DataType.Json);
+
+            processor.Convert("{\"id\": \"0\",\"valueReference\" : \"testReference\",\"resourceType\" : \"Patient\",\"name\":{\"valueString\" : \"valueString\"}}", "MatchedTemplate", templateProvider);
+
+            Assert.Contains(loggerMessages, m => m.StartsWith(FhirConverterMetrics.JsonSchemaTemplateLoaded, StringComparison.Ordinal));
         }
 
         [Theory]
