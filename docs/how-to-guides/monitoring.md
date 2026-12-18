@@ -37,6 +37,7 @@ The following custom metrics are emitted upon usage of FHIR converter APIs:
 | OutputDataType          | The OutputDataFormat of the result of the API request.      | Name                |
 | RootTemplate            | The RootTemplateName specified in the API request.          | Name                |
 | ErrorCount              | Total number of errors encountered during the API requests. | Name, ErrorCategory |
+| JsonSchemaTemplateLoaded | Information log emitted each time a `validate` block reads a JSON schema template during rendering. Logged as a log event, not a metric. | |
 
 ## Accessing Telemetry
 

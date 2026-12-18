@@ -10,6 +10,7 @@ using System.Text.RegularExpressions;
 using DotLiquid;
 using DotLiquid.Exceptions;
 using DotLiquid.Util;
+using Microsoft.Extensions.Logging;
 using Microsoft.Health.Fhir.Liquid.Converter.Models;
 using Microsoft.Health.Fhir.Liquid.Converter.Models.Json;
 using Microsoft.Health.Fhir.Liquid.Converter.Utilities;
@@ -98,6 +99,11 @@ namespace Microsoft.Health.Fhir.Liquid.Converter.DotLiquids
             if (!(fileSystem.GetTemplate(_schemaFileName, context[TemplateUtility.RootTemplateParentPathScope]?.ToString())?.Root is JSchemaDocument jSchemaDocument))
             {
                 throw new RenderException(FhirConverterErrorCode.TemplateNotFound, string.Format(Resources.TemplateNotFound, _schemaFileName));
+            }
+
+            if (context.Registers["logger"] is ILogger logger)
+            {
+                logger.LogInformation("{Metric}: JSON schema template was loaded.", FhirConverterMetrics.JsonSchemaTemplateLoaded);
             }
 
             return jSchemaDocument.Schema;
