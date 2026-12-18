@@ -4,18 +4,20 @@
 // -------------------------------------------------------------------------------------------------
 
 using System;
-using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using System.Text.RegularExpressions;
 using System.Threading;
 using DotLiquid;
+using Microsoft.Extensions.Logging;
 using Microsoft.Health.Fhir.Liquid.Converter.Exceptions;
 using Microsoft.Health.Fhir.Liquid.Converter.Models;
 using Microsoft.Health.Fhir.Liquid.Converter.Processors;
 using Microsoft.Health.Fhir.Liquid.Converter.UnitTests.Utilities;
 using Newtonsoft.Json;
 using Newtonsoft.Json.Linq;
+using NSubstitute;
 using Xunit;
 
 namespace Microsoft.Health.Fhir.Liquid.Converter.UnitTests.Processors
@@ -240,13 +242,16 @@ namespace Microsoft.Health.Fhir.Liquid.Converter.UnitTests.Processors
         [Fact]
         public void GivenJsonTemplateWithValidateBlock_WhenConvert_JsonSchemaTemplateLoadedEventShouldBeLogged()
         {
-            var loggerMessages = new ConcurrentQueue<string>();
-            var processor = new JsonProcessor(_processorSettings, new RecordingLogger<JsonProcessor>(loggerMessages));
+            var logger = Substitute.For<ILogger<JsonProcessor>>();
+            var processor = new JsonProcessor(_processorSettings, logger);
             var templateProvider = new TemplateProvider(Path.Join(TestConstants.TestTemplateDirectory, "ValidValidateTemplates"), DataType.Json);
 
             processor.Convert("{\"id\": \"0\",\"valueReference\" : \"testReference\",\"resourceType\" : \"Patient\",\"name\":{\"valueString\" : \"valueString\"}}", "MatchedTemplate", templateProvider);
 
-            Assert.Contains(loggerMessages, m => m.StartsWith(FhirConverterMetrics.JsonSchemaTemplateLoaded, StringComparison.Ordinal));
+            // Log<TState> is generic, so NSubstitute cannot match the internal state type directly; inspect the received calls instead.
+            Assert.Contains(
+                logger.ReceivedCalls().Where(c => c.GetMethodInfo().Name == nameof(ILogger.Log)),
+                c => c.GetArguments()[2].ToString().StartsWith(FhirConverterMetrics.JsonSchemaTemplateLoaded, StringComparison.Ordinal));
         }
 
         [Theory]
