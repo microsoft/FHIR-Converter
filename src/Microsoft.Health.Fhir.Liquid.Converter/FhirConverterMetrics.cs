@@ -24,5 +24,7 @@ namespace Microsoft.Health.Fhir.Liquid.Converter
         public static string PostProcessDuration { get => nameof(PostProcessDuration); }
 
         public static string JsonSchemaTemplateLoaded { get => nameof(JsonSchemaTemplateLoaded); }
+
+        public static string ExternalJsonReferenceBlocked { get => nameof(ExternalJsonReferenceBlocked); }
     }
 }
