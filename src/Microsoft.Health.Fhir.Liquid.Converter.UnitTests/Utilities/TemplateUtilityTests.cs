@@ -3,11 +3,15 @@
 // Licensed under the MIT License (MIT). See LICENSE in the repo root for license information.
 // -------------------------------------------------------------------------------------------------
 
+using System;
+using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Linq;
 using DotLiquid.Exceptions;
+using Microsoft.Extensions.Logging;
 using Microsoft.Health.Fhir.Liquid.Converter.Exceptions;
 using Microsoft.Health.Fhir.Liquid.Converter.Models;
+using Microsoft.Health.Fhir.Liquid.Converter.UnitTests.Utilities;
 using Microsoft.Health.Fhir.Liquid.Converter.Utilities;
 using Newtonsoft.Json;
 using Newtonsoft.Json.Bson;
@@ -234,6 +238,37 @@ namespace Microsoft.Health.Fhir.Liquid.Converter.UnitTests.Utilities
         public void GivenRootTemplate_WhenGetFormattedTemplatePath_CorrectResultShouldBeReturned(string templateName, string rootTemplateParentPath, string expectedFormattedTemplatePath)
         {
             Assert.Equal(expectedFormattedTemplatePath, TemplateUtility.GetFormattedTemplatePath(templateName, rootTemplateParentPath));
+        }
+
+        [Fact]
+        public void GivenJsonSchemaTemplateWithExternalReference_WhenParseTemplates_ExternalReferenceBlockedEventShouldBeLoggedWithoutReference()
+        {
+            var templates = new Dictionary<string, string>
+            {
+                { "ExternalRef.schema.json", @"{""type"": ""object"", ""properties"": {""x"": {""$ref"": ""http://169.254.169.254/latest/meta-data/""}}}" },
+            };
+            var messages = new ConcurrentQueue<string>();
+
+            Assert.Throws<TemplateLoadException>(() => TemplateUtility.ParseTemplates(templates, new RecordingLogger<TemplateUtilityTests>(messages)));
+
+            Assert.Contains(messages, m => m.StartsWith(FhirConverterMetrics.ExternalJsonReferenceBlocked, StringComparison.Ordinal));
+
+            // The template-author supplied reference must not appear in telemetry.
+            Assert.DoesNotContain(messages, m => m.Contains("169.254.169.254", StringComparison.Ordinal));
+        }
+
+        [Fact]
+        public void GivenJsonSchemaTemplateWithoutExternalReference_WhenParseTemplates_ExternalReferenceBlockedEventShouldNotBeLogged()
+        {
+            var templates = new Dictionary<string, string>
+            {
+                { "Local.schema.json", @"{""type"": ""object"", ""definitions"": {""d"": {""type"": ""string""}}, ""properties"": {""x"": {""$ref"": ""#/definitions/d""}}}" },
+            };
+            var messages = new ConcurrentQueue<string>();
+
+            TemplateUtility.ParseTemplates(templates, new RecordingLogger<TemplateUtilityTests>(messages));
+
+            Assert.Empty(messages);
         }
     }
 }
