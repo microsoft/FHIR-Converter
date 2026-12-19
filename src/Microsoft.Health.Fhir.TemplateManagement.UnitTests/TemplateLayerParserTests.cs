@@ -3,13 +3,17 @@
 // Licensed under the MIT License (MIT). See LICENSE in the repo root for license information.
 // -------------------------------------------------------------------------------------------------
 
+using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Text;
+using Microsoft.Extensions.Logging;
+using Microsoft.Health.Fhir.Liquid.Converter;
 using Microsoft.Health.Fhir.TemplateManagement.Exceptions;
 using Microsoft.Health.Fhir.TemplateManagement.Models;
 using Microsoft.Health.Fhir.TemplateManagement.Utilities;
+using NSubstitute;
 using Xunit;
 
 namespace Microsoft.Health.Fhir.TemplateManagement.UnitTests
@@ -89,6 +93,23 @@ namespace Microsoft.Health.Fhir.TemplateManagement.UnitTests
                 { @"Resource\_Encounter.liquid", Encoding.UTF8.GetBytes("c_") },
             };
             Assert.Throws<TemplateParseException>(() => TemplateLayerParser.ParseToTemplates(content));
+        }
+
+        [Fact]
+        public void GivenSchemaWithExternalReference_WhenParseToTemplatesWithLogger_BlockedReferenceShouldBeLogged()
+        {
+            var logger = Substitute.For<ILogger>();
+            var content = new Dictionary<string, byte[]>
+            {
+                { "Test.schema.json", Encoding.UTF8.GetBytes("{\"$schema\":\"http://json-schema.org/draft-04/schema#\",\"$ref\":\"https://example.com/external.json\"}") },
+            };
+
+            Assert.Throws<TemplateParseException>(() => TemplateLayerParser.ParseToTemplates(content, logger));
+
+            // Log<TState> is generic, so NSubstitute cannot match the internal state type directly; inspect the received calls instead.
+            Assert.Contains(
+                logger.ReceivedCalls().Where(c => c.GetMethodInfo().Name == nameof(ILogger.Log)),
+                c => c.GetArguments()[2].ToString().StartsWith(FhirConverterMetrics.ExternalJsonReferenceBlocked, StringComparison.Ordinal));
         }
     }
 }

@@ -6,14 +6,18 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using System.Text.RegularExpressions;
 using System.Threading;
 using DotLiquid;
+using Microsoft.Extensions.Logging;
 using Microsoft.Health.Fhir.Liquid.Converter.Exceptions;
 using Microsoft.Health.Fhir.Liquid.Converter.Models;
 using Microsoft.Health.Fhir.Liquid.Converter.Processors;
+using Microsoft.Health.Fhir.Liquid.Converter.UnitTests.Utilities;
 using Newtonsoft.Json;
 using Newtonsoft.Json.Linq;
+using NSubstitute;
 using Xunit;
 
 namespace Microsoft.Health.Fhir.Liquid.Converter.UnitTests.Processors
@@ -235,6 +239,21 @@ namespace Microsoft.Health.Fhir.Liquid.Converter.UnitTests.Processors
             Assert.True(result.Length > 0);
         }
 
+        [Fact]
+        public void GivenJsonTemplateWithValidateBlock_WhenConvert_JsonSchemaTemplateLoadedEventShouldBeLogged()
+        {
+            var logger = Substitute.For<ILogger<JsonProcessor>>();
+            var processor = new JsonProcessor(_processorSettings, logger);
+            var templateProvider = new TemplateProvider(Path.Join(TestConstants.TestTemplateDirectory, "ValidValidateTemplates"), DataType.Json);
+
+            processor.Convert("{\"id\": \"0\",\"valueReference\" : \"testReference\",\"resourceType\" : \"Patient\",\"name\":{\"valueString\" : \"valueString\"}}", "MatchedTemplate", templateProvider);
+
+            // Log<TState> is generic, so NSubstitute cannot match the internal state type directly; inspect the received calls instead.
+            Assert.Contains(
+                logger.ReceivedCalls().Where(c => c.GetMethodInfo().Name == nameof(ILogger.Log)),
+                c => c.GetArguments()[2].ToString().StartsWith(FhirConverterMetrics.JsonSchemaTemplateLoaded, StringComparison.Ordinal));
+        }
+
         [Theory]
         [MemberData(nameof(GetMockDefaultTemplateCollection))]
         public void GivenDefaultTemplateCollection_WhenConvert_CorrectResultShouldBeReturned(IFhirConverter processor, ITemplateProvider templateProvider, string data, string expectedTemplate)
@@ -375,6 +394,21 @@ namespace Microsoft.Health.Fhir.Liquid.Converter.UnitTests.Processors
             var testData = JObject.Parse(_fhirBundleTestData);
             var result = processor.Convert(testData, "BundleToHl7v2", templateProvider);
             Assert.Equal(_fhirBundleExpectedData, result);
+        }
+
+        [Fact]
+        public void GivenJsonTemplateWithValidateBlock_WhenConvertWithFhirToHl7v2Processor_JsonSchemaTemplateLoadedEventShouldBeLogged()
+        {
+            var logger = Substitute.For<ILogger<FhirToHl7v2Processor>>();
+            var processor = new FhirToHl7v2Processor(_processorSettings, logger);
+            var templateProvider = new TemplateProvider(Path.Join(TestConstants.TestTemplateDirectory, "ValidValidateTemplates"), DataType.Json);
+
+            processor.Convert(JObject.Parse("{\"id\": \"0\",\"valueReference\" : \"testReference\",\"resourceType\" : \"Patient\",\"name\":{\"valueString\" : \"valueString\"}}"), "Hl7v2ValidateTemplate", templateProvider);
+
+            // Log<TState> is generic, so NSubstitute cannot match the internal state type directly; inspect the received calls instead.
+            Assert.Contains(
+                logger.ReceivedCalls().Where(c => c.GetMethodInfo().Name == nameof(ILogger.Log)),
+                c => c.GetArguments()[2].ToString().StartsWith(FhirConverterMetrics.JsonSchemaTemplateLoaded, StringComparison.Ordinal));
         }
 
         [Fact]

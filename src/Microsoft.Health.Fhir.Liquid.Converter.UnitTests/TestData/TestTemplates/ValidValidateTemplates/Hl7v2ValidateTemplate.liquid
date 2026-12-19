@@ -1,0 +1,9 @@
+{% validate "Schemas/TestSchema.schema.json" -%}
+{
+    "resourceType": "{{ msg.resourceType }}",
+    "id": "{{ msg.id}}",
+    "messageDefinition": [
+        { "MSH": { "2": "^~\\&", "3": "TestSystem" } }
+    ]
+}
+{% endvalidate -%}

@@ -5,6 +5,8 @@
 
 using System.Threading;
 using System.Threading.Tasks;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 using NJsonSchema;
 using NJsonSchema.References;
 
@@ -24,18 +26,29 @@ namespace Microsoft.Health.Fhir.Liquid.Converter.Models.Json
     /// </remarks>
     public class RestrictedJsonReferenceResolver : JsonReferenceResolver
     {
+        private readonly ILogger _logger;
+
         public RestrictedJsonReferenceResolver(JsonSchemaAppender schemaAppender)
+            : this(schemaAppender, NullLogger.Instance)
+        {
+        }
+
+        public RestrictedJsonReferenceResolver(JsonSchemaAppender schemaAppender, ILogger logger)
             : base(schemaAppender)
         {
+            _logger = logger ?? NullLogger.Instance;
         }
 
         public override Task<IJsonReference> ResolveFileReferenceAsync(string filePath, CancellationToken cancellationToken = default)
         {
+            // The reference target is template-author supplied, so it is intentionally not logged.
+            _logger.LogWarning("{Metric}: External JSON schema reference was blocked.", FhirConverterMetrics.ExternalJsonReferenceBlocked);
             throw new ExternalJsonReferenceException(filePath);
         }
 
         public override Task<IJsonReference> ResolveUrlReferenceAsync(string url, CancellationToken cancellationToken = default)
         {
+            _logger.LogWarning("{Metric}: External JSON schema reference was blocked.", FhirConverterMetrics.ExternalJsonReferenceBlocked);
             throw new ExternalJsonReferenceException(url);
         }
     }

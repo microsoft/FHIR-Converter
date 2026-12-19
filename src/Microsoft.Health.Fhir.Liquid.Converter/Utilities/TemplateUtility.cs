@@ -11,6 +11,8 @@ using System.Reflection;
 using System.Text.RegularExpressions;
 using DotLiquid;
 using DotLiquid.Exceptions;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Health.Fhir.Liquid.Converter.DotLiquids;
 using Microsoft.Health.Fhir.Liquid.Converter.Exceptions;
 using Microsoft.Health.Fhir.Liquid.Converter.Models;
@@ -48,6 +50,11 @@ namespace Microsoft.Health.Fhir.Liquid.Converter.Utilities
         /// <returns>A dictionary, key is the name, value is Template</returns>
         public static Dictionary<string, Template> ParseTemplates(IDictionary<string, string> templates)
         {
+            return ParseTemplates(templates, NullLogger.Instance);
+        }
+
+        public static Dictionary<string, Template> ParseTemplates(IDictionary<string, string> templates, ILogger logger)
+        {
             var parsedTemplates = new Dictionary<string, Template>();
             foreach (var entry in templates)
             {
@@ -57,7 +64,7 @@ namespace Microsoft.Health.Fhir.Liquid.Converter.Utilities
 
                 if (templateKey != null)
                 {
-                    parsedTemplates[templateKey] = ParseTemplate(templateKey, entry.Value);
+                    parsedTemplates[templateKey] = ParseTemplate(templateKey, entry.Value, logger);
                 }
             }
 
@@ -92,13 +99,18 @@ namespace Microsoft.Health.Fhir.Liquid.Converter.Utilities
 
         public static Template ParseTemplate(string templateKey, string content)
         {
+            return ParseTemplate(templateKey, content, NullLogger.Instance);
+        }
+
+        public static Template ParseTemplate(string templateKey, string content, ILogger logger)
+        {
             if (IsCodeMappingTemplate(templateKey))
             {
                 return ParseCodeMapping(content);
             }
             else if (IsJsonSchemaTemplate(templateKey))
             {
-                return ParseJsonSchemaTemplate(content);
+                return ParseJsonSchemaTemplate(content, logger);
             }
             else
             {
@@ -150,6 +162,11 @@ namespace Microsoft.Health.Fhir.Liquid.Converter.Utilities
 
         public static Template ParseJsonSchemaTemplate(string content)
         {
+            return ParseJsonSchemaTemplate(content, NullLogger.Instance);
+        }
+
+        public static Template ParseJsonSchemaTemplate(string content, ILogger logger)
+        {
             if (string.IsNullOrWhiteSpace(content))
             {
                 throw new TemplateLoadException(FhirConverterErrorCode.InvalidJsonSchema, "Schema cannot be null or empty.");
@@ -175,7 +192,7 @@ namespace Microsoft.Health.Fhir.Liquid.Converter.Utilities
             JsonSchema schema;
             try
             {
-                schema = JsonSchema.FromJsonAsync(content, null, CreateRestrictedReferenceResolverFactory()).GetAwaiter().GetResult();
+                schema = JsonSchema.FromJsonAsync(content, null, CreateRestrictedReferenceResolverFactory(logger)).GetAwaiter().GetResult();
             }
             catch (Exception ex)
             {
@@ -210,7 +227,7 @@ namespace Microsoft.Health.Fhir.Liquid.Converter.Utilities
                 metaSchemaContent = reader.ReadToEnd();
             }
 
-            return JsonSchema.FromJsonAsync(metaSchemaContent, null, CreateRestrictedReferenceResolverFactory()).GetAwaiter().GetResult();
+            return JsonSchema.FromJsonAsync(metaSchemaContent, null, CreateRestrictedReferenceResolverFactory(NullLogger.Instance)).GetAwaiter().GetResult();
         }
 
         /// <summary>
@@ -218,10 +235,10 @@ namespace Microsoft.Health.Fhir.Liquid.Converter.Utilities
         /// prevent server-side request forgery (SSRF) when parsing untrusted JSON schema templates.
         /// In-document references (e.g. <c>#/definitions/...</c>) continue to resolve normally.
         /// </summary>
-        private static Func<JsonSchema, JsonReferenceResolver> CreateRestrictedReferenceResolverFactory()
+        private static Func<JsonSchema, JsonReferenceResolver> CreateRestrictedReferenceResolverFactory(ILogger logger)
         {
             return schema => new RestrictedJsonReferenceResolver(
-                new JsonSchemaAppender(schema, new DefaultTypeNameGenerator()));
+                new JsonSchemaAppender(schema, new DefaultTypeNameGenerator()), logger);
         }
 
         public static string GetRootTemplateParentPath(string rootTemplate)

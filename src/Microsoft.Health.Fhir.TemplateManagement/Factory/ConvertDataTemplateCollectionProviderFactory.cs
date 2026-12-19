@@ -8,6 +8,8 @@ using Azure.Identity;
 using Azure.Storage.Blobs;
 using EnsureThat;
 using Microsoft.Extensions.Caching.Memory;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 using Microsoft.Health.Fhir.TemplateManagement.ArtifactProviders;
 using Microsoft.Health.Fhir.TemplateManagement.Configurations;
@@ -18,14 +20,21 @@ namespace Microsoft.Health.Fhir.TemplateManagement.Factory
     {
         private readonly IMemoryCache _memoryCache;
         private readonly TemplateCollectionConfiguration _templateCollectionConfiguration;
+        private readonly ILogger _logger;
 
         private readonly string _defaultTemplateProviderCacheKey = "default-template-provider";
         private readonly string _storageTemplateProviderCachePrefix = "storage-template-provider-";
 
         public ConvertDataTemplateCollectionProviderFactory(IMemoryCache memoryCache, IOptions<TemplateCollectionConfiguration> templateCollectionConfiguration)
+            : this(memoryCache, templateCollectionConfiguration, NullLogger<ConvertDataTemplateCollectionProviderFactory>.Instance)
+        {
+        }
+
+        public ConvertDataTemplateCollectionProviderFactory(IMemoryCache memoryCache, IOptions<TemplateCollectionConfiguration> templateCollectionConfiguration, ILogger<ConvertDataTemplateCollectionProviderFactory> logger)
         {
             _memoryCache = EnsureArg.IsNotNull(memoryCache, nameof(memoryCache));
             _templateCollectionConfiguration = EnsureArg.IsNotNull(templateCollectionConfiguration?.Value, nameof(templateCollectionConfiguration));
+            _logger = EnsureArg.IsNotNull(logger, nameof(logger));
         }
 
         /// <summary>
@@ -58,7 +67,7 @@ namespace Microsoft.Health.Fhir.TemplateManagement.Factory
                 return (IConvertDataTemplateCollectionProvider)templateProviderCache;
             }
 
-            var templateProvider = new DefaultTemplateCollectionProvider(_memoryCache, _templateCollectionConfiguration);
+            var templateProvider = new DefaultTemplateCollectionProvider(_memoryCache, _templateCollectionConfiguration, _logger);
             _memoryCache.Set(cacheKey, templateProvider);
             return templateProvider;
         }
@@ -82,7 +91,7 @@ namespace Microsoft.Health.Fhir.TemplateManagement.Factory
                 return (IConvertDataTemplateCollectionProvider)templateProviderCache;
             }
 
-            var templateProvider = new BlobTemplateCollectionProvider(blobContainerClient, _memoryCache, _templateCollectionConfiguration);
+            var templateProvider = new BlobTemplateCollectionProvider(blobContainerClient, _memoryCache, _templateCollectionConfiguration, _logger);
             _memoryCache.Set(cacheKey, templateProvider);
             return templateProvider;
         }

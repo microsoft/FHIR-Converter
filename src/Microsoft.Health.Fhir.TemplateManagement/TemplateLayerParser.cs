@@ -9,6 +9,8 @@ using System.IO;
 using System.Linq;
 using System.Text;
 using DotLiquid;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Health.Fhir.Liquid.Converter.Utilities;
 using Microsoft.Health.Fhir.TemplateManagement.Exceptions;
 using Microsoft.Health.Fhir.TemplateManagement.Models;
@@ -20,9 +22,14 @@ namespace Microsoft.Health.Fhir.TemplateManagement
     {
         public static TemplateLayer ParseArtifactsLayerToTemplateLayer(ArtifactBlob artifactsLayer)
         {
+            return ParseArtifactsLayerToTemplateLayer(artifactsLayer, NullLogger.Instance);
+        }
+
+        public static TemplateLayer ParseArtifactsLayerToTemplateLayer(ArtifactBlob artifactsLayer, ILogger logger)
+        {
             TemplateLayer oneTemplateLayer = new TemplateLayer();
             var artifacts = StreamUtility.DecompressFromTarGz(new MemoryStream(artifactsLayer.Content));
-            var parsedTemplate = ParseToTemplates(artifacts);
+            var parsedTemplate = ParseToTemplates(artifacts, logger);
 
             oneTemplateLayer.TemplateContent = parsedTemplate;
             oneTemplateLayer.Digest = artifactsLayer.Digest;
@@ -32,12 +39,17 @@ namespace Microsoft.Health.Fhir.TemplateManagement
 
         public static Dictionary<string, Template> ParseToTemplates(Dictionary<string, byte[]> content)
         {
+            return ParseToTemplates(content, NullLogger.Instance);
+        }
+
+        public static Dictionary<string, Template> ParseToTemplates(Dictionary<string, byte[]> content, ILogger logger)
+        {
             try
             {
                 var fileContent = content.ToDictionary(
                     item => item.Key,
                     item => item.Value == null ? null : GetContentWithoutBOM(item.Value));
-                var parsedTemplate = TemplateUtility.ParseTemplates(fileContent);
+                var parsedTemplate = TemplateUtility.ParseTemplates(fileContent, logger);
                 return parsedTemplate;
             }
             catch (Exception ex)
