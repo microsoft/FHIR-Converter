@@ -4,17 +4,22 @@
 // -------------------------------------------------------------------------------------------------
 
 using System;
+using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using Azure;
 using Azure.Storage.Blobs;
 using Azure.Storage.Blobs.Models;
 using Microsoft.Extensions.Caching.Memory;
+using Microsoft.Extensions.Logging;
+using Microsoft.Health.Fhir.Liquid.Converter;
+using Microsoft.Health.Fhir.Liquid.Converter.Exceptions;
 using Microsoft.Health.Fhir.TemplateManagement.ArtifactProviders;
 using Microsoft.Health.Fhir.TemplateManagement.Configurations;
 using Microsoft.Health.Fhir.TemplateManagement.Exceptions;
 using Microsoft.Health.Fhir.TemplateManagement.Models;
 using Moq;
+using NSubstitute;
 using Xunit;
 
 namespace Microsoft.Health.Fhir.TemplateManagement.UnitTests.Providers
@@ -84,10 +89,30 @@ namespace Microsoft.Health.Fhir.TemplateManagement.UnitTests.Providers
             Assert.Empty(templateCollection);
         }
 
+        [Fact]
+        public async Task GivenBlobSchemaWithExternalReference_WhenGetTemplateCollectionWithLogger_BlockedReferenceShouldBeLogged()
+        {
+            var logger = Substitute.For<ILogger>();
+            var blobItemProperties = BlobsModelFactory.BlobItemProperties(accessTierInferred: true, contentLength: 100);
+            var blobTemplateProvider = new BlobTemplateCollectionProvider(
+                GetBlobContainerClientMock(1, blobItemProperties, "{\"$schema\":\"http://json-schema.org/draft-04/schema#\",\"$ref\":\"https://example.com/external.json\"}", ".schema.json"),
+                new MemoryCache(new MemoryCacheOptions()),
+                new TemplateCollectionConfiguration(),
+                logger);
+
+            await Assert.ThrowsAsync<TemplateLoadException>(() => blobTemplateProvider.GetTemplateCollectionAsync());
+
+            // Log<TState> is generic, so NSubstitute cannot match the internal state type directly; inspect the received calls instead.
+            Assert.Contains(
+                logger.ReceivedCalls().Where(c => c.GetMethodInfo().Name == nameof(ILogger.Log)),
+                c => c.GetArguments()[2].ToString().StartsWith(FhirConverterMetrics.ExternalJsonReferenceBlocked, StringComparison.Ordinal));
+        }
+
         public static BlobContainerClient GetBlobContainerClientMock(
             int templateCount = 1,
             BlobItemProperties blobItemProperties = null,
-            string templateContent = "sample_content")
+            string templateContent = "sample_content",
+            string blobNameSuffix = ".liquid")
         {
             var mock = new Mock<BlobContainerClient>();
 
@@ -99,7 +124,7 @@ namespace Microsoft.Health.Fhir.TemplateManagement.UnitTests.Providers
 
             for (int i = 0; i < templateCount; i++)
             {
-                blobs[i] = BlobsModelFactory.BlobItem($"blob_name-{i}.liquid", properties: blobItemProperties);
+                blobs[i] = BlobsModelFactory.BlobItem($"blob_name-{i}{blobNameSuffix}", properties: blobItemProperties);
             }
 
             Page<BlobItem> page = Page<BlobItem>.FromValues(blobs, null, Mock.Of<Response>());
