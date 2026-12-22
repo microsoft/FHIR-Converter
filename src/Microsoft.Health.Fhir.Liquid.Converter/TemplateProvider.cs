@@ -6,6 +6,7 @@
 using System.Collections.Generic;
 using DotLiquid;
 using DotLiquid.FileSystems;
+using Microsoft.Extensions.Logging;
 using Microsoft.Health.Fhir.Liquid.Converter.DotLiquids;
 using Microsoft.Health.Fhir.Liquid.Converter.Models;
 
@@ -17,8 +18,13 @@ namespace Microsoft.Health.Fhir.Liquid.Converter
         private readonly bool _isDefaultTemplateProvider = false;
 
         public TemplateProvider(string templateDirectory, DataType dataType)
+            : this(templateDirectory, dataType, null)
         {
-            _fileSystem = new TemplateLocalFileSystem(templateDirectory, dataType);
+        }
+
+        public TemplateProvider(string templateDirectory, DataType dataType, ILogger logger)
+        {
+            _fileSystem = new TemplateLocalFileSystem(templateDirectory, dataType, logger);
         }
 
         public TemplateProvider(List<Dictionary<string, Template>> templateCollection, bool isDefaultTemplateProvider = false)

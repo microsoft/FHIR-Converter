@@ -10,6 +10,8 @@ using DotLiquid;
 using EnsureThat;
 using Microsoft.Azure.ContainerRegistry.Models;
 using Microsoft.Extensions.Caching.Memory;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Health.Fhir.TemplateManagement.Client;
 using Microsoft.Health.Fhir.TemplateManagement.Configurations;
 using Microsoft.Health.Fhir.TemplateManagement.Exceptions;
@@ -22,19 +24,27 @@ namespace Microsoft.Health.Fhir.TemplateManagement.ArtifactProviders
     {
         private readonly IMemoryCache _templateCache;
         private readonly TemplateCollectionConfiguration _configuration;
+        private readonly ILogger _logger;
         private SemaphoreSlim _manifestSemaphore;
         private SemaphoreSlim _layerSemaphore;
 
         public TemplateCollectionProvider(ImageInfo imageInfo, IOciClient client, IMemoryCache templateCache, TemplateCollectionConfiguration configuration)
+            : this(imageInfo, client, templateCache, configuration, NullLogger.Instance)
+        {
+        }
+
+        public TemplateCollectionProvider(ImageInfo imageInfo, IOciClient client, IMemoryCache templateCache, TemplateCollectionConfiguration configuration, ILogger logger)
             : base(imageInfo, client)
         {
             EnsureArg.IsNotNull(imageInfo, nameof(imageInfo));
             EnsureArg.IsNotNull(client, nameof(client));
             EnsureArg.IsNotNull(templateCache, nameof(templateCache));
             EnsureArg.IsNotNull(configuration, nameof(configuration));
+            EnsureArg.IsNotNull(logger, nameof(logger));
 
             _templateCache = templateCache;
             _configuration = configuration;
+            _logger = logger;
             _manifestSemaphore = new SemaphoreSlim(1, 1);
             _layerSemaphore = new SemaphoreSlim(1, 1);
         }
@@ -124,7 +134,7 @@ namespace Microsoft.Health.Fhir.TemplateManagement.ArtifactProviders
                     if (oneTemplateLayer == null)
                     {
                         var artifactsLayer = await base.GetLayerAsync(layerDigest, cancellationToken);
-                        oneTemplateLayer = TemplateLayerParser.ParseArtifactsLayerToTemplateLayer(artifactsLayer as ArtifactBlob);
+                        oneTemplateLayer = TemplateLayerParser.ParseArtifactsLayerToTemplateLayer(artifactsLayer as ArtifactBlob, _logger);
                         AddToCache(oneTemplateLayer.Digest, oneTemplateLayer, oneTemplateLayer.Size, CachePolicy.ShortExpire);
                     }
                 }

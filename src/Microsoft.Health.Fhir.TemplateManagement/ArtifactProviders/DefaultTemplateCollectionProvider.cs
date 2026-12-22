@@ -13,6 +13,8 @@ using System.Threading.Tasks;
 using DotLiquid;
 using EnsureThat;
 using Microsoft.Extensions.Caching.Memory;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Health.Fhir.Liquid.Converter.Models;
 using Microsoft.Health.Fhir.TemplateManagement.Configurations;
 using Microsoft.Health.Fhir.TemplateManagement.Exceptions;
@@ -33,11 +35,18 @@ namespace Microsoft.Health.Fhir.TemplateManagement.ArtifactProviders
         private readonly IMemoryCache _templateCollectionCache;
         private readonly TemplateCollectionConfiguration _templateCollectionConfiguration;
         private readonly string _defaultTemplateCacheKey = "cached-default-templates";
+        private readonly ILogger _logger;
 
         public DefaultTemplateCollectionProvider(IMemoryCache templateCache, TemplateCollectionConfiguration templateConfiguration)
+            : this(templateCache, templateConfiguration, NullLogger.Instance)
+        {
+        }
+
+        public DefaultTemplateCollectionProvider(IMemoryCache templateCache, TemplateCollectionConfiguration templateConfiguration, ILogger logger)
         {
             _templateCollectionCache = EnsureArg.IsNotNull(templateCache, nameof(templateCache));
             _templateCollectionConfiguration = EnsureArg.IsNotNull(templateConfiguration, nameof(templateConfiguration));
+            _logger = EnsureArg.IsNotNull(logger, nameof(logger));
         }
 
         public async Task<List<Dictionary<string, Template>>> GetTemplateCollectionAsync(CancellationToken cancellationToken)
@@ -88,7 +97,7 @@ namespace Microsoft.Health.Fhir.TemplateManagement.ArtifactProviders
                 using (Stream stream = assembly.GetManifestResourceStream(resourcePath))
                 {
                     var templatesExtracted = StreamUtility.DecompressFromTarGz(stream, folderName);
-                    templates = TemplateLayerParser.ParseToTemplates(templatesExtracted);
+                    templates = TemplateLayerParser.ParseToTemplates(templatesExtracted, _logger);
                 }
 
                 return templates;

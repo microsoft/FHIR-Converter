@@ -6,13 +6,16 @@
 using System;
 using System.Globalization;
 using System.IO;
+using System.Linq;
 using DotLiquid;
+using Microsoft.Extensions.Logging;
 using Microsoft.Health.Fhir.Liquid.Converter.DotLiquids;
 using Microsoft.Health.Fhir.Liquid.Converter.Exceptions;
 using Microsoft.Health.Fhir.Liquid.Converter.Models;
 using Microsoft.Health.Fhir.Liquid.Converter.Models.Json;
 using Newtonsoft.Json.Linq;
 using NJsonSchema;
+using NSubstitute;
 using Xunit;
 
 namespace Microsoft.Health.Fhir.Liquid.Converter.UnitTests.DotLiquids
@@ -82,6 +85,31 @@ namespace Microsoft.Health.Fhir.Liquid.Converter.UnitTests.DotLiquids
             var testSchemaPath = "Schemas/InvalidTestSchema.schema.json";
             var context = new Context(CultureInfo.InvariantCulture);
             Assert.Throws<TemplateLoadException>(() => templateLocalFileSystem.GetTemplate(testSchemaPath));
+        }
+
+        [Fact]
+        public void GivenSchemaWithExternalReference_WhenGetTemplateWithLogger_BlockedReferenceShouldBeLogged()
+        {
+            var templateDirectory = Path.Join(Path.GetTempPath(), Guid.NewGuid().ToString("N"));
+            var schemaDirectory = Path.Join(templateDirectory, "Schemas");
+            Directory.CreateDirectory(schemaDirectory);
+            try
+            {
+                File.WriteAllText(Path.Join(schemaDirectory, "External.schema.json"), "{\"$schema\":\"http://json-schema.org/draft-04/schema#\",\"$ref\":\"https://example.com/external.json\"}");
+                var logger = Substitute.For<ILogger>();
+                var templateLocalFileSystem = new TemplateLocalFileSystem(templateDirectory, DataType.Json, logger);
+
+                Assert.Throws<TemplateLoadException>(() => templateLocalFileSystem.GetTemplate("Schemas/External.schema.json"));
+
+                // Log<TState> is generic, so NSubstitute cannot match the internal state type directly; inspect the received calls instead.
+                Assert.Contains(
+                    logger.ReceivedCalls().Where(c => c.GetMethodInfo().Name == nameof(ILogger.Log)),
+                    c => c.GetArguments()[2].ToString().StartsWith(FhirConverterMetrics.ExternalJsonReferenceBlocked, StringComparison.Ordinal));
+            }
+            finally
+            {
+                Directory.Delete(templateDirectory, recursive: true);
+            }
         }
     }
 }

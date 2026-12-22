@@ -9,6 +9,8 @@ using System.IO;
 using System.Linq;
 using System.Reflection;
 using DotLiquid;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Health.Fhir.TemplateManagement.Exceptions;
 using Microsoft.Health.Fhir.TemplateManagement.Utilities;
 
@@ -20,11 +22,16 @@ namespace Microsoft.Health.Fhir.TemplateManagement.Models
 
         public static TemplateLayer ReadFromEmbeddedResource(string templatePath)
         {
+            return ReadFromEmbeddedResource(templatePath, NullLogger.Instance);
+        }
+
+        public static TemplateLayer ReadFromEmbeddedResource(string templatePath, ILogger logger)
+        {
             try
             {
                 var defaultTemplateResourceName = $"{typeof(Constants).Namespace}.{templatePath}";
                 using Stream resourceStream = Assembly.GetExecutingAssembly().GetManifestResourceStream(defaultTemplateResourceName);
-                return ReadFromStream(resourceStream);
+                return ReadFromStream(resourceStream, logger);
             }
             catch (Exception ex)
             {
@@ -34,10 +41,15 @@ namespace Microsoft.Health.Fhir.TemplateManagement.Models
 
         public static TemplateLayer ReadFromFile(string filePath)
         {
+            return ReadFromFile(filePath, NullLogger.Instance);
+        }
+
+        public static TemplateLayer ReadFromFile(string filePath, ILogger logger)
+        {
             try
             {
                 using Stream fileStream = File.OpenRead(filePath);
-                return ReadFromStream(fileStream);
+                return ReadFromStream(fileStream, logger);
             }
             catch (Exception ex)
             {
@@ -45,7 +57,7 @@ namespace Microsoft.Health.Fhir.TemplateManagement.Models
             }
         }
 
-        private static TemplateLayer ReadFromStream(Stream stream)
+        private static TemplateLayer ReadFromStream(Stream stream, ILogger logger)
         {
             try
             {
@@ -54,7 +66,7 @@ namespace Microsoft.Health.Fhir.TemplateManagement.Models
 
                 TemplateLayer templateLayer = new TemplateLayer();
                 var artifacts = StreamUtility.DecompressFromTarGz(stream);
-                templateLayer.TemplateContent = TemplateLayerParser.ParseToTemplates(artifacts);
+                templateLayer.TemplateContent = TemplateLayerParser.ParseToTemplates(artifacts, logger);
                 templateLayer.Digest = digest;
                 templateLayer.Size = artifacts.Sum(x => x.Value.Length);
                 return templateLayer;

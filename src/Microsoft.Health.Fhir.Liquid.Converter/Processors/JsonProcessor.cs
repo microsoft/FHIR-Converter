@@ -9,6 +9,7 @@ using System.Threading;
 using DotLiquid;
 using EnsureThat;
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Health.Fhir.Liquid.Converter.Extensions;
 using Microsoft.Health.Fhir.Liquid.Converter.Models;
 using Microsoft.Health.Fhir.Liquid.Converter.Models.Json;
@@ -61,7 +62,11 @@ namespace Microsoft.Health.Fhir.Liquid.Converter.Processors
             var context = new JSchemaContext(
                 environments: new List<Hash> { Hash.FromDictionary(data) },
                 outerScope: new Hash(),
-                registers: Hash.FromDictionary(new Dictionary<string, object> { { "file_system", templateProvider.GetTemplateFileSystem() } }),
+                registers: Hash.FromDictionary(new Dictionary<string, object>
+                {
+                    { "file_system", templateProvider.GetTemplateFileSystem() },
+                    { "logger", Settings.EnableTelemetryLogger ? Logger : NullLogger.Instance },
+                }),
                 errorsOutputMode: ErrorsOutputMode.Rethrow,
                 maxIterations: Settings.MaxIterations,
                 formatProvider: CultureInfo.InvariantCulture,
