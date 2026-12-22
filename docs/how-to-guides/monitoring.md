@@ -37,7 +37,7 @@ The following custom metrics are emitted upon usage of FHIR converter APIs:
 | OutputDataType          | The OutputDataFormat of the result of the API request.      | Name                |
 | RootTemplate            | The RootTemplateName specified in the API request.          | Name                |
 | ErrorCount              | Total number of errors encountered during the API requests. | Name, ErrorCategory |
-| JsonSchemaTemplateLoaded | Information log emitted each time a `validate` block reads a JSON schema template during rendering. Logged as a log event, not a metric. | |
+| JsonSchemaTemplateLoaded | Information log emitted each time a `{% validate %}` block references a JSON schema template at render time. The schema and template names are not logged. Logged as a log event, not a metric. | |
 | ExternalJsonReferenceBlocked | Log event (warning) emitted when a JSON schema template with an external `$ref` (file or URL) is blocked while the schema is parsed. Covers template collections loaded from OCI, Blob storage, or a local directory. The reference target is not logged. |                     |
 
 ## Accessing Telemetry

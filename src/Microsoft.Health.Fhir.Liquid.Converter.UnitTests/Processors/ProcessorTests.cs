@@ -254,6 +254,61 @@ namespace Microsoft.Health.Fhir.Liquid.Converter.UnitTests.Processors
                 c => c.GetArguments()[2].ToString().StartsWith(FhirConverterMetrics.JsonSchemaTemplateLoaded, StringComparison.Ordinal));
         }
 
+        [Fact]
+        public void GivenJsonTemplateWithoutValidateBlock_WhenConvert_JsonSchemaTemplateLoadedEventShouldNotBeLogged()
+        {
+            var templateDirectory = Path.Join(Path.GetTempPath(), Guid.NewGuid().ToString("N"));
+            Directory.CreateDirectory(templateDirectory);
+            try
+            {
+                File.WriteAllText(Path.Join(templateDirectory, "Plain.liquid"), "{\"id\": \"{{ msg.id }}\"}");
+                var logger = Substitute.For<ILogger<JsonProcessor>>();
+                var processor = new JsonProcessor(_processorSettings, logger);
+                var templateProvider = new TemplateProvider(templateDirectory, DataType.Json, logger);
+
+                processor.Convert("{\"id\": \"0\"}", "Plain", templateProvider);
+
+                // Log<TState> is generic, so NSubstitute cannot match the internal state type directly; inspect the received calls instead.
+                Assert.DoesNotContain(
+                    logger.ReceivedCalls().Where(c => c.GetMethodInfo().Name == nameof(ILogger.Log)),
+                    c => c.GetArguments()[2].ToString().StartsWith(FhirConverterMetrics.JsonSchemaTemplateLoaded, StringComparison.Ordinal));
+            }
+            finally
+            {
+                Directory.Delete(templateDirectory, recursive: true);
+            }
+        }
+
+        [Fact]
+        public void GivenJsonTemplateWithValidateBlockAndExternalSchemaReference_WhenConvert_BlockedEventShouldBeLoggedAndLoadedEventShouldNotBe()
+        {
+            var templateDirectory = Path.Join(Path.GetTempPath(), Guid.NewGuid().ToString("N"));
+            var schemaDirectory = Path.Join(templateDirectory, "Schemas");
+            Directory.CreateDirectory(schemaDirectory);
+            try
+            {
+                File.WriteAllText(Path.Join(schemaDirectory, "External.schema.json"), "{\"$schema\":\"http://json-schema.org/draft-04/schema#\",\"$ref\":\"https://example.com/external.json\"}");
+                File.WriteAllText(Path.Join(templateDirectory, "Validate.liquid"), "{% validate \"Schemas/External.schema.json\" -%}\n{\"id\": \"{{ msg.id }}\"}\n{% endvalidate -%}");
+                var logger = Substitute.For<ILogger<JsonProcessor>>();
+                var processor = new JsonProcessor(_processorSettings, logger);
+                var templateProvider = new TemplateProvider(templateDirectory, DataType.Json, logger);
+
+                Assert.ThrowsAny<Exception>(() => processor.Convert("{\"id\": \"0\"}", "Validate", templateProvider));
+
+                // Log<TState> is generic, so NSubstitute cannot match the internal state type directly; inspect the received calls instead.
+                var messages = logger.ReceivedCalls()
+                    .Where(c => c.GetMethodInfo().Name == nameof(ILogger.Log))
+                    .Select(c => c.GetArguments()[2].ToString())
+                    .ToList();
+                Assert.Contains(messages, m => m.StartsWith(FhirConverterMetrics.ExternalJsonReferenceBlocked, StringComparison.Ordinal));
+                Assert.DoesNotContain(messages, m => m.StartsWith(FhirConverterMetrics.JsonSchemaTemplateLoaded, StringComparison.Ordinal));
+            }
+            finally
+            {
+                Directory.Delete(templateDirectory, recursive: true);
+            }
+        }
+
         [Theory]
         [MemberData(nameof(GetMockDefaultTemplateCollection))]
         public void GivenDefaultTemplateCollection_WhenConvert_CorrectResultShouldBeReturned(IFhirConverter processor, ITemplateProvider templateProvider, string data, string expectedTemplate)

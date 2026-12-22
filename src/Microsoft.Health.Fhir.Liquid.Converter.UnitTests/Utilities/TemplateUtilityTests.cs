@@ -6,13 +6,16 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Threading.Tasks;
 using DotLiquid.Exceptions;
 using Microsoft.Extensions.Logging;
 using Microsoft.Health.Fhir.Liquid.Converter.Exceptions;
 using Microsoft.Health.Fhir.Liquid.Converter.Models;
+using Microsoft.Health.Fhir.Liquid.Converter.Models.Json;
 using Microsoft.Health.Fhir.Liquid.Converter.Utilities;
 using Newtonsoft.Json;
 using Newtonsoft.Json.Bson;
+using NJsonSchema;
 using NSubstitute;
 using Xunit;
 
@@ -260,6 +263,22 @@ namespace Microsoft.Health.Fhir.Liquid.Converter.UnitTests.Utilities
 
             // The template-author supplied reference must not appear in telemetry.
             Assert.DoesNotContain(messages, m => m.Contains("169.254.169.254", StringComparison.Ordinal));
+        }
+
+        [Fact]
+        public async Task GivenFileReference_WhenResolveFileReferenceAsync_ExternalReferenceBlockedEventShouldBeLoggedAndThrown()
+        {
+            var logger = Substitute.For<ILogger>();
+            var resolver = new RestrictedJsonReferenceResolver(new JsonSchemaAppender(new JsonSchema(), new DefaultTypeNameGenerator()), logger);
+
+            await Assert.ThrowsAsync<ExternalJsonReferenceException>(() => resolver.ResolveFileReferenceAsync("c:/ddp-blocked/Other.schema.json"));
+
+            // Log<TState> is generic, so NSubstitute cannot match the internal state type directly; inspect the received calls instead.
+            var messages = logger.ReceivedCalls()
+                .Where(c => c.GetMethodInfo().Name == nameof(ILogger.Log))
+                .Select(c => c.GetArguments()[2].ToString())
+                .ToList();
+            Assert.Contains(messages, m => m.StartsWith(FhirConverterMetrics.ExternalJsonReferenceBlocked, StringComparison.Ordinal));
         }
 
         [Fact]

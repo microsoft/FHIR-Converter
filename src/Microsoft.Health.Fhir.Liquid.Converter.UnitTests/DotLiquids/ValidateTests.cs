@@ -3,17 +3,21 @@
 // Licensed under the MIT License (MIT). See LICENSE in the repo root for license information.
 // -------------------------------------------------------------------------------------------------
 
+using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
+using System.Linq;
 using System.Threading;
 using DotLiquid;
+using Microsoft.Extensions.Logging;
 using Microsoft.Health.Fhir.Liquid.Converter.Exceptions;
 using Microsoft.Health.Fhir.Liquid.Converter.Models;
 using Microsoft.Health.Fhir.Liquid.Converter.Models.Json;
 using Microsoft.Health.Fhir.Liquid.Converter.Parsers;
 using Microsoft.Health.Fhir.Liquid.Converter.Utilities;
 using Newtonsoft.Json.Linq;
+using NSubstitute;
 using Xunit;
 
 namespace Microsoft.Health.Fhir.Liquid.Converter.UnitTests.DotLiquids
@@ -233,6 +237,33 @@ namespace Microsoft.Health.Fhir.Liquid.Converter.UnitTests.DotLiquids
                 cancellationToken: CancellationToken.None);
             context.AddFilters(typeof(Filters));
             Assert.Throws<TemplateLoadException>(() => template.Render(RenderParameters.FromContext(context, CultureInfo.InvariantCulture)));
+        }
+
+        [Fact]
+        public void GivenValidateBlockWithMissingSchema_WhenParseAndRender_TemplateNotFoundShouldBeThrownWithoutLoadedEvent()
+        {
+            var templateContent = "{% validate \"Schemas/MissingSchema.schema.json\" -%}{}{% endvalidate -%}";
+            var template = TemplateUtility.ParseLiquidTemplate(TemplateName, templateContent);
+
+            var templateFolder = Path.Join(TestConstants.TestTemplateDirectory, @"ValidValidateTemplates");
+            var templateProvider = new TemplateProvider(templateFolder, DataType.Json);
+            var logger = Substitute.For<ILogger>();
+            var context = new Context(
+                environments: new List<Hash> { new Hash() },
+                outerScope: new Hash(),
+                registers: Hash.FromDictionary(new Dictionary<string, object>() { { "file_system", templateProvider.GetTemplateFileSystem() }, { "logger", logger } }),
+                errorsOutputMode: ErrorsOutputMode.Rethrow,
+                maxIterations: 0,
+                formatProvider: CultureInfo.InvariantCulture,
+                cancellationToken: CancellationToken.None);
+            context.AddFilters(typeof(Filters));
+
+            Assert.Throws<TemplateLoadException>(() => template.Render(RenderParameters.FromContext(context, CultureInfo.InvariantCulture)));
+
+            // Log<TState> is generic, so NSubstitute cannot match the internal state type directly; inspect the received calls instead.
+            Assert.DoesNotContain(
+                logger.ReceivedCalls().Where(c => c.GetMethodInfo().Name == nameof(ILogger.Log)),
+                c => c.GetArguments()[2].ToString().StartsWith(FhirConverterMetrics.JsonSchemaTemplateLoaded, StringComparison.Ordinal));
         }
 
         [Theory]
