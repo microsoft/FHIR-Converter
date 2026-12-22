@@ -243,13 +243,28 @@ namespace Microsoft.Health.Fhir.Liquid.Converter.UnitTests.Processors
         public void GivenJsonTemplateWithValidateBlock_WhenConvert_JsonSchemaTemplateLoadedEventShouldBeLogged()
         {
             var logger = Substitute.For<ILogger<JsonProcessor>>();
-            var processor = new JsonProcessor(_processorSettings, logger);
+            var processor = new JsonProcessor(new ProcessorSettings { EnableTelemetryLogger = true }, logger);
             var templateProvider = new TemplateProvider(Path.Join(TestConstants.TestTemplateDirectory, "ValidValidateTemplates"), DataType.Json);
 
             processor.Convert("{\"id\": \"0\",\"valueReference\" : \"testReference\",\"resourceType\" : \"Patient\",\"name\":{\"valueString\" : \"valueString\"}}", "MatchedTemplate", templateProvider);
 
             // Log<TState> is generic, so NSubstitute cannot match the internal state type directly; inspect the received calls instead.
             Assert.Contains(
+                logger.ReceivedCalls().Where(c => c.GetMethodInfo().Name == nameof(ILogger.Log)),
+                c => c.GetArguments()[2].ToString().StartsWith(FhirConverterMetrics.JsonSchemaTemplateLoaded, StringComparison.Ordinal));
+        }
+
+        [Fact]
+        public void GivenJsonTemplateWithValidateBlockAndTelemetryDisabled_WhenConvert_JsonSchemaTemplateLoadedEventShouldNotBeLogged()
+        {
+            var logger = Substitute.For<ILogger<JsonProcessor>>();
+            var processor = new JsonProcessor(new ProcessorSettings { EnableTelemetryLogger = false }, logger);
+            var templateProvider = new TemplateProvider(Path.Join(TestConstants.TestTemplateDirectory, "ValidValidateTemplates"), DataType.Json);
+
+            processor.Convert("{\"id\": \"0\",\"valueReference\" : \"testReference\",\"resourceType\" : \"Patient\",\"name\":{\"valueString\" : \"valueString\"}}", "MatchedTemplate", templateProvider);
+
+            // Log<TState> is generic, so NSubstitute cannot match the internal state type directly; inspect the received calls instead.
+            Assert.DoesNotContain(
                 logger.ReceivedCalls().Where(c => c.GetMethodInfo().Name == nameof(ILogger.Log)),
                 c => c.GetArguments()[2].ToString().StartsWith(FhirConverterMetrics.JsonSchemaTemplateLoaded, StringComparison.Ordinal));
         }
@@ -455,13 +470,58 @@ namespace Microsoft.Health.Fhir.Liquid.Converter.UnitTests.Processors
         public void GivenJsonTemplateWithValidateBlock_WhenConvertWithFhirToHl7v2Processor_JsonSchemaTemplateLoadedEventShouldBeLogged()
         {
             var logger = Substitute.For<ILogger<FhirToHl7v2Processor>>();
-            var processor = new FhirToHl7v2Processor(_processorSettings, logger);
+            var processor = new FhirToHl7v2Processor(new ProcessorSettings { EnableTelemetryLogger = true }, logger);
             var templateProvider = new TemplateProvider(Path.Join(TestConstants.TestTemplateDirectory, "ValidValidateTemplates"), DataType.Json);
 
             processor.Convert(JObject.Parse("{\"id\": \"0\",\"valueReference\" : \"testReference\",\"resourceType\" : \"Patient\",\"name\":{\"valueString\" : \"valueString\"}}"), "Hl7v2ValidateTemplate", templateProvider);
 
             // Log<TState> is generic, so NSubstitute cannot match the internal state type directly; inspect the received calls instead.
             Assert.Contains(
+                logger.ReceivedCalls().Where(c => c.GetMethodInfo().Name == nameof(ILogger.Log)),
+                c => c.GetArguments()[2].ToString().StartsWith(FhirConverterMetrics.JsonSchemaTemplateLoaded, StringComparison.Ordinal));
+        }
+
+        [Fact]
+        public void GivenJsonTemplateWithValidateBlockAndTelemetryDisabled_WhenConvertWithFhirToHl7v2Processor_JsonSchemaTemplateLoadedEventShouldNotBeLogged()
+        {
+            var logger = Substitute.For<ILogger<FhirToHl7v2Processor>>();
+            var processor = new FhirToHl7v2Processor(new ProcessorSettings { EnableTelemetryLogger = false }, logger);
+            var templateProvider = new TemplateProvider(Path.Join(TestConstants.TestTemplateDirectory, "ValidValidateTemplates"), DataType.Json);
+
+            processor.Convert(JObject.Parse("{\"id\": \"0\",\"valueReference\" : \"testReference\",\"resourceType\" : \"Patient\",\"name\":{\"valueString\" : \"valueString\"}}"), "Hl7v2ValidateTemplate", templateProvider);
+
+            // Log<TState> is generic, so NSubstitute cannot match the internal state type directly; inspect the received calls instead.
+            Assert.DoesNotContain(
+                logger.ReceivedCalls().Where(c => c.GetMethodInfo().Name == nameof(ILogger.Log)),
+                c => c.GetArguments()[2].ToString().StartsWith(FhirConverterMetrics.JsonSchemaTemplateLoaded, StringComparison.Ordinal));
+        }
+
+        [Fact]
+        public void GivenHl7v2TemplateWithValidateBlock_WhenConvertWithHl7v2Processor_JsonSchemaTemplateLoadedEventShouldBeLogged()
+        {
+            var logger = Substitute.For<ILogger<Hl7v2Processor>>();
+            var processor = new Hl7v2Processor(new ProcessorSettings { EnableTelemetryLogger = true }, logger);
+            var templateProvider = new TemplateProvider(Path.Join(TestConstants.TestTemplateDirectory, "ValidValidateTemplates"), DataType.Json);
+
+            processor.Convert(_hl7v2TestData, "Hl7v2ValidateTemplate", templateProvider);
+
+            // Log<TState> is generic, so NSubstitute cannot match the internal state type directly; inspect the received calls instead.
+            Assert.Contains(
+                logger.ReceivedCalls().Where(c => c.GetMethodInfo().Name == nameof(ILogger.Log)),
+                c => c.GetArguments()[2].ToString().StartsWith(FhirConverterMetrics.JsonSchemaTemplateLoaded, StringComparison.Ordinal));
+        }
+
+        [Fact]
+        public void GivenHl7v2TemplateWithValidateBlockAndTelemetryDisabled_WhenConvertWithHl7v2Processor_JsonSchemaTemplateLoadedEventShouldNotBeLogged()
+        {
+            var logger = Substitute.For<ILogger<Hl7v2Processor>>();
+            var processor = new Hl7v2Processor(new ProcessorSettings { EnableTelemetryLogger = false }, logger);
+            var templateProvider = new TemplateProvider(Path.Join(TestConstants.TestTemplateDirectory, "ValidValidateTemplates"), DataType.Json);
+
+            processor.Convert(_hl7v2TestData, "Hl7v2ValidateTemplate", templateProvider);
+
+            // Log<TState> is generic, so NSubstitute cannot match the internal state type directly; inspect the received calls instead.
+            Assert.DoesNotContain(
                 logger.ReceivedCalls().Where(c => c.GetMethodInfo().Name == nameof(ILogger.Log)),
                 c => c.GetArguments()[2].ToString().StartsWith(FhirConverterMetrics.JsonSchemaTemplateLoaded, StringComparison.Ordinal));
         }
