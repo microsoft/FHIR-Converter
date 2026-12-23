@@ -24,6 +24,8 @@ Note the following constraints in the default templates:
 - Extension fields are copied as is
 - Cannot guarantee FHIR R4 cardinality constraints
 
+The `MedicationAdministration.notGiven` and `MedicationDispense.notDone` templates preserve true flags in R4 extensions with a JSON boolean `valueBoolean`. False and absent flags do not create these extensions.
+
 ## New Resources Added to R4
 - BiologicallyDerivedProduct
 - CatalogEntry
