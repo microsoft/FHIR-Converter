@@ -12,6 +12,7 @@ using Microsoft.Health.Fhir.Liquid.Converter.Models;
 using Microsoft.Health.Fhir.Liquid.Converter.Models.Hl7v2;
 using Microsoft.Health.Fhir.Liquid.Converter.Processors;
 using Newtonsoft.Json;
+using Newtonsoft.Json.Linq;
 using Xunit;
 using Xunit.Abstractions;
 
@@ -97,6 +98,54 @@ namespace Microsoft.Health.Fhir.Liquid.Converter.FunctionalTests
             var templateProvider = new TemplateProvider(templateDirectory, DataType.Fhir);
 
             ConvertFHIRMessageAndValidateExpectedResponse(templateProvider, rootTemplate, inputFile, expectedFile);
+        }
+
+        [Theory]
+        [InlineData("MedicationDispense", "notDone", true)]
+        [InlineData("MedicationDispense", "notDone", false)]
+        [InlineData("MedicationDispense", "notDone", null)]
+        [InlineData("MedicationAdministration", "notGiven", true)]
+        [InlineData("MedicationAdministration", "notGiven", false)]
+        [InlineData("MedicationAdministration", "notGiven", null)]
+        public void GivenStu3MedicationFlag_WhenConverting_ExtensionUsesJsonBoolean(string resourceType, string flag, bool? flagValue)
+        {
+            var input = new JObject
+            {
+                ["resourceType"] = resourceType,
+                ["status"] = "on-hold",
+                ["medicationCodeableConcept"] = new JObject { ["text"] = "Synthetic medication" },
+                ["subject"] = new JObject { ["reference"] = "Patient/synthetic" },
+            };
+            if (resourceType == "MedicationAdministration")
+            {
+                input["effectiveDateTime"] = "2024-01-01";
+            }
+
+            if (flagValue.HasValue)
+            {
+                input[flag] = flagValue.Value;
+            }
+
+            var processor = new FhirProcessor(_processorSettings, FhirConverterLogging.CreateLogger<FhirProcessor>());
+            var templateDirectory = Path.Join(AppDomain.CurrentDomain.BaseDirectory, Constants.TemplateDirectory, "Stu3ToR4");
+            var provider = new TemplateProvider(templateDirectory, DataType.Fhir);
+            var output = JObject.Parse(processor.Convert(input.ToString(Formatting.None), resourceType, provider));
+            var extensionUrl = $"http://hl7.org/fhir/r3/StructureDefinition/extension-{resourceType}.{flag}";
+            var extension = output.SelectToken($"extension[?(@.url == '{extensionUrl}')]");
+
+            Assert.Null(output[flag]);
+            Assert.Equal(resourceType == "MedicationAdministration" && flagValue == true ? "not-done" : "on-hold", (string)output["status"]);
+            if (flagValue == true)
+            {
+                var value = extension?["valueBoolean"];
+                Assert.NotNull(value);
+                Assert.Equal(JTokenType.Boolean, value.Type);
+                Assert.True(value.Value<bool>());
+            }
+            else
+            {
+                Assert.Null(extension);
+            }
         }
 
         [Theory]
